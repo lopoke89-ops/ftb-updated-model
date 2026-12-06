@@ -42,7 +42,20 @@
       t.legs.map((l,i)=>h(React.Fragment,{key:i},legLine(l))),
       h('div',{style:{display:'flex',gap:14,flexWrap:'wrap',marginTop:8,fontSize:13}},
         h('span',null,'Stake ',h('strong',null,money(t.stake)),' → pays ',h('strong',null,money(t.displayedPayout))),
-        t.boost&&h('span',{style:muted},t.boost),cash));
+        t.boost&&h('span',{style:muted},t.boost),cash),
+      gamblyLink(t));
+  }
+
+  /* Gambly share link (owner request 2026-12-06): a button while the ticket is live, a quiet link once it has settled. */
+  const GAMBLY=/^https:\/\/gambly\.com\/share-bet\/[A-Za-z0-9_-]+$/;
+  function gamblyLink(t){
+    if(typeof t.gambly!=='string'||!GAMBLY.test(t.gambly))return null;
+    const live=t.result==='pending';
+    const a={href:t.gambly,target:'_blank',rel:'noopener noreferrer'};
+    return h('div',{style:{marginTop:10}},live
+      ?h('a',{...a,style:{display:'inline-flex',alignItems:'center',gap:6,padding:'7px 12px',borderRadius:8,background:'#1493ff',color:'#fff',
+          fontWeight:700,fontSize:13,textDecoration:'none',fontFamily:'Barlow,sans-serif'}},'🔗 Tail it on FanDuel via Gambly ↗')
+      :h('a',{...a,style:{...muted,color:'#93c5fd',textDecoration:'underline'}},'Gambly slip ↗'));
   }
 
   function MyBetsPanel(){
