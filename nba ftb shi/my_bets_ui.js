@@ -17,7 +17,8 @@
     const [m,c]=mark(l.result);
     const ml=l.market==='moneyline';
     const side=l.side==='at-least'?`${l.line}+`:`${l.side} ${l.line}`;
-    const desc=ml?`${l.sport==='ufc'?'(UFC) · ':''}to win${l.opponent?` vs ${l.opponent}`:''}`:`(${l.team||'?'}) · ${l.market} ${side}`;
+    const td=l.market==='anytime-touchdown'&&l.side==='at-least'&&l.line===1;
+    const desc=td?`(${l.team||'?'}) · anytime TD`:ml?`${l.sport==='ufc'?'(UFC) · ':''}to win${l.opponent?` vs ${l.opponent}`:''}`:`(${l.team||'?'}) · ${l.market} ${side}`;
     const shown=typeof l.actual==='number'?`${l.actual}`:(ml&&l.actual?(l.sport==='ufc'?(l.result==='win'?'won':`winner: ${l.actual}`):`final ${l.actual}`):null);
     return h('div',{style:{display:'flex',gap:8,alignItems:'baseline',padding:'3px 0'}},
       h('span',{style:{color:c,width:18}},m),
