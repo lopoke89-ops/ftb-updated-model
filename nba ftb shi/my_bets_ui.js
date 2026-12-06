@@ -15,12 +15,15 @@
 
   function legLine(l){
     const [m,c]=mark(l.result);
+    const ml=l.market==='moneyline';
     const side=l.side==='at-least'?`${l.line}+`:`${l.side} ${l.line}`;
+    const desc=ml?`${l.sport==='ufc'?'(UFC) · ':''}to win${l.opponent?` vs ${l.opponent}`:''}`:`(${l.team||'?'}) · ${l.market} ${side}`;
+    const shown=typeof l.actual==='number'?`${l.actual}`:(ml&&l.actual?(l.sport==='ufc'?(l.result==='win'?'won':`winner: ${l.actual}`):`final ${l.actual}`):null);
     return h('div',{style:{display:'flex',gap:8,alignItems:'baseline',padding:'3px 0'}},
       h('span',{style:{color:c,width:18}},m),
       h('span',{style:{fontWeight:700}},l.player),
-      h('span',{style:muted},`(${l.team||'?'}) · ${l.market} ${side}`),
-      typeof l.actual==='number'&&h('span',{style:{marginLeft:'auto',color:c,fontWeight:700}},`${l.actual}`));
+      h('span',{style:muted},desc),
+      shown&&h('span',{style:{marginLeft:'auto',color:c,fontWeight:700}},shown));
   }
 
   function ticketCard(t){
