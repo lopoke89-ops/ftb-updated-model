@@ -16,6 +16,8 @@ ASSETS = ('opening_paths.js', 'opening_paths_data.js', 'play_by_play_manifest.js
           'gym-leader-rse.mp3', 'mt-pyre-peak-rse.mp3', 'surfing-rse.mp3', 'diving-rse.mp3')
 PHASES = {'regular-season': 1230, 'playoffs': 85, 'play-in': 6, 'nba-cup-final': 1}
 TARGET = 'first-team-score-including-free-throws'
+# Owner 2026-12-06: hide these tabs on the live site while the Slips tab takes their place. Code stays; the local app still shows them.
+HIDDEN_TABS = ['parlay', 'ev']
 
 
 def read(path):
@@ -297,6 +299,7 @@ def build(source=SOURCE, output=ROOT / '_site', published_date=None):
                'evModelHash':ev['modelHash'],'evEngineHash':ev['engineHash'],'evProtocolHash':ev['protocolHash'],'firstTeamEVModelHash':first['modelHash'],'evServiceVersion':'ev-service-v1','evServiceCodeHash':digest(source / 'ev_service.js'),'evOffersVersion':'ev-offers-v1','evOffersCodeHash':digest(source / 'ev_offers.js')}
     hosting['evContextCodeHash'] = digest(source / 'ev_context.js')
     hosting['propSheetCodeHash'] = digest(source / 'prop_sheet.js')
+    hosting['hiddenTabs'] = HIDDEN_TABS
     current = {**current, 'publication': hosting}
     marker = '<script src="analyst_ui.js"></script>'
     require(html.count(marker) == 1 and '__FTB_HOSTING__' not in html, 'Hosting insertion marker changed')
