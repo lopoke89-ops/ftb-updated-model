@@ -20,24 +20,40 @@ const RIM_Z = 10, HAND_Z = 4.2;
 // ---------- canvas + isometric projection ----------
 const cv = $('cv'), ctx = cv.getContext('2d');
 let W = 0, H = 0, SC = 8, OX = 0, OY = 0, DPR = 1;
+// Court area (screen px) and camera: on phones the court is drawn larger than the screen and the camera follows the ball.
+let AX0 = 0, AY0 = 64, AW = 0, AH = 0, CAMX = 0, CAMT = 0, LAYW = 0, PHONE = false;
 function resize() {
   DPR = window.devicePixelRatio || 1; W = window.innerWidth; H = window.innerHeight;
   cv.width = W * DPR; cv.height = H * DPR; cv.style.width = W + 'px'; cv.style.height = H + 'px';
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  const availW = W - 330, availH = H - 64 - 60;
-  SC = Math.min(availW / 132, availH / 86);
-  // court bounding box in iso units: x from -50*c to 94*c, y from 0 to 72 (plus heights)
+  PHONE = W < 760;
+  const hudB = $('hud').getBoundingClientRect().bottom;
+  const SHORT = !PHONE && H < 520;  // phone held sideways: narrow play-by-play column, no gap above the court
+  if (PHONE) { AX0 = 0; AY0 = hudB + 4; AW = W; AH = Math.max(120, $('feed').getBoundingClientRect().top - 4 - AY0); }
+  else if (SHORT) { AX0 = 0; AY0 = hudB + 2; AW = W - 246; AH = H - AY0 - 44; }
+  else { AX0 = 0; AY0 = hudB + 26; AW = W - 330; AH = H - AY0 - 60; }
   const c = 0.8660254;
-  OX = 14 + (availW - (144 * c) * SC) / 2 + 50 * c * SC;
-  OY = 64 + 26 + (availH - 74 * SC) / 2 + 8 * SC;
+  // court bounding box in iso units: x from -50*c to 94*c, y from 0 to 72 (plus heights)
+  SC = PHONE ? Math.min(AH / 80, (AW * 1.8) / 132) : SHORT ? Math.min(AH / 80, (AW * 1.5) / 132) : Math.min(AW / 132, AH / 86);
+  LAYW = Math.max(AW, 132 * SC);                       // width of the drawn court layer
+  OX = AX0 + 14 + (LAYW - (144 * c) * SC) / 2 + 50 * c * SC;
+  OY = AY0 + (AH - 74 * SC) / 2 + 8 * SC;
+  CAMX = CAMT = Math.min(0, (AW - LAYW) / 2);
   buildCourtLayer();
 }
-function P(X, Y, Z = 0) { return [OX + (X - Y) * 0.8660254 * SC, OY + (X + Y) * 0.5 * SC - Z * SC * 0.92]; }
+function P(X, Y, Z = 0) { return [CAMX + OX + (X - Y) * 0.8660254 * SC, OY + (X + Y) * 0.5 * SC - Z * SC * 0.92]; }
+function camFollow(bp, dt) {
+  if (LAYW <= AW) { CAMX = 0; return; }
+  const bx = OX + (bp[0] - bp[1]) * 0.8660254 * SC;   // ball x on the layer
+  CAMT = clamp(AX0 + AW / 2 - bx, AW - LAYW, 0);
+  CAMX += (CAMT - CAMX) * Math.min(1, dt * 3);
+}
 
 // ---------- static court layer (drawn once per resize) ----------
 let courtLayer = null;
 function buildCourtLayer() {
-  courtLayer = document.createElement('canvas'); courtLayer.width = W * DPR; courtLayer.height = H * DPR;
+  const keepCam = CAMX; CAMX = 0;  // the layer is drawn without the camera shift; draw() offsets it
+  courtLayer = document.createElement('canvas'); courtLayer.width = Math.ceil(LAYW + AX0) * DPR; courtLayer.height = H * DPR;
   const g = courtLayer.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
   const poly = (pts, fill, stroke, lw = 1) => { g.beginPath(); pts.forEach(([x, y, z], i) => { const [a, b] = P(x, y, z || 0); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } };
   const line = (pts, stroke, lw = 1.6, close = false) => { g.beginPath(); pts.forEach(([x, y], i) => { const [a, b] = P(x, y); i ? g.lineTo(a, b) : g.moveTo(a, b); }); if (close) g.closePath(); g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); };
@@ -85,6 +101,7 @@ function buildCourtLayer() {
   // midcourt mark: small original emblem
   g.save(); const [mx, my] = P(47, 25); g.font = `${Math.max(9, SC * 1.5)}px Georgia`; g.fillStyle = 'rgba(70,50,30,0.55)'; g.textAlign = 'center';
   g.fillText('SIM', mx, my + SC * 0.5); g.restore();
+  CAMX = keepCam;
 }
 
 // ---------- drawing primitives ----------
@@ -161,6 +178,7 @@ function drawBall(X, Y, Z) {
 let G = null;          // game json
 let beats = [];        // precomputed presentation beats
 let total = 0;         // presentation seconds at 1x
+let FRAME_DT = 0.016;
 let T = 0, speed = 2, playing = true, showNames = true, lastFeed = -1;
 
 const key = (t, i) => `${t}:${i}`;
@@ -385,9 +403,11 @@ function dribble(p, u, on) { if (!on) return p; return [p[0], p[1], 0.4 + Math.a
 
 // ---------- render ----------
 function draw() {
-  ctx.clearRect(0, 0, W, H); if (courtLayer) ctx.drawImage(courtLayer, 0, 0, W, H);
-  if (!beats.length) return;
+  ctx.clearRect(0, 0, W, H);
+  if (!beats.length) { if (courtLayer) ctx.drawImage(courtLayer, CAMX, 0, courtLayer.width / DPR, H); return; }
   const bi = beatAt(T), b = beats[bi], u = T - b.start;
+  const bp = ballPos(b, u); camFollow(bp, FRAME_DT);
+  if (courtLayer) ctx.drawImage(courtLayer, CAMX, 0, courtLayer.width / DPR, H);
   // HUD
   const sc = b.scoreAt && u >= b.scoreAt[0] ? b.scoreAt[1] : b.scoreBefore;
   $('s0').textContent = sc[0]; $('s1').textContent = sc[1];
@@ -404,7 +424,7 @@ function draw() {
   });
   const flash = (side) => b.flash && b.flash[0] === side && u >= b.flash[1] && u <= b.flash[2];
   items.push({ d: 0 + 25 - 3, f: () => drawHoop(0, flash(0)) }, { d: 94 + 25 + 3, f: () => drawHoop(1, flash(1)) });
-  const bp = ballPos(b, u); items.push({ d: bp[0] + bp[1] + 0.01, f: () => drawBall(bp[0], bp[1], bp[2]) });
+  items.push({ d: bp[0] + bp[1] + 0.01, f: () => drawBall(bp[0], bp[1], bp[2]) });
   LABELS = []; items.sort((a, c) => a.d - c.d).forEach((x) => x.f());
   drawLabels();
   if (bp[2] > 5) drawBall(bp[0], bp[1], bp[2]);  // ball in the air always reads on top of name tags
@@ -419,7 +439,7 @@ function draw() {
   if (b.whistle && u < 0.8) { const [x, y] = P(47, -9); ctx.font = `bold ${Math.max(12, SC * 1.5)}px Georgia`; ctx.fillStyle = '#e9d9b6'; ctx.textAlign = 'center'; ctx.fillText('— whistle —', x, y); }
   if (b.banner) {
     const a = clamp(Math.min(u / 0.3, (b.dur - u) / 0.3), 0, 1); ctx.globalAlpha = a;
-    const w = Math.min(560, W * 0.5), x = (W - 330) / 2 - w / 2 + 6, y = 64 + 26;
+    const w = Math.min(560, AW * (PHONE ? 0.8 : 0.5)), x = AX0 + AW / 2 - w / 2 + 6, y = AY0 + (PHONE ? 6 : 0);
     ctx.fillStyle = '#eadfc6'; ctx.fillRect(x, y, w, 46); ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, 46);
     ctx.fillStyle = '#3e2f20'; ctx.font = 'small-caps bold 22px Georgia'; ctx.textAlign = 'center'; ctx.fillText(b.banner, x + w / 2, y + 31); ctx.globalAlpha = 1;
   }
@@ -453,6 +473,7 @@ async function loadGame(name, data) {
 }
 async function init() {
   window.addEventListener('resize', resize); resize();
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => resize()); ro.observe($('hud')); ro.observe($('feed')); }
   let list = []; if (window.EMBED) list = ['this game']; else { try { list = await (await fetch('games/index.json')).json(); } catch (e) { list = []; } }
   const pick = $('pick'); list.slice().reverse().forEach((n) => { const o = document.createElement('option'); o.value = n; o.textContent = n.replace('.json', ''); pick.appendChild(o); });
   pick.onchange = () => loadGame(pick.value);
@@ -464,8 +485,9 @@ async function init() {
   $('seek').oninput = (e) => { T = (e.target.value / 1000) * total; lastFeed = -1; };
   window.addEventListener('keydown', (e) => { if (e.code === 'Space') { $('play').click(); e.preventDefault(); } if (e.key === 'b') $('boxbtn').click(); });
   if (list.length) await loadGame(pick.value);
+  resize();
   let prev = performance.now();
-  const loop = (now) => { const dt = Math.min(0.1, (now - prev) / 1000); prev = now; if (playing && G) T = Math.min(total, T + dt * speed); draw(); requestAnimationFrame(loop); };
+  const loop = (now) => { const dt = Math.min(0.1, (now - prev) / 1000); prev = now; FRAME_DT = dt; if (playing && G) T = Math.min(total, T + dt * speed); draw(); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
 }
 init();
