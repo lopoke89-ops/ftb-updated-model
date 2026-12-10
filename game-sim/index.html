@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game sim replay</title>
+<style>
+  :root { --ink:#3e2f20; --paper:#eadfc6; --paper2:#d9c9a5; --wood:#2b2017; --wood2:#3d2d1f; --edge:#8a6a44; --accent:#b5452f; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#17130e; color:var(--paper); font-family:Georgia, 'Times New Roman', serif; overflow:hidden; }
+  #hud { position:fixed; top:0; left:0; right:0; height:64px; display:flex; align-items:center; gap:14px; padding:0 14px;
+         background:linear-gradient(#3d2d1f, #261c13); border-bottom:2px solid var(--edge); box-shadow:0 2px 10px #0008; z-index:2; }
+  .team { display:flex; align-items:center; gap:8px; min-width:150px; }
+  .chip { width:14px; height:28px; border:1px solid #0006; }
+  .abbr { font-variant:small-caps; letter-spacing:.08em; font-size:18px; }
+  .score { font-size:30px; font-weight:bold; min-width:52px; text-align:center; color:#f3e8cf; }
+  #clock { font-variant:small-caps; letter-spacing:.06em; font-size:18px; min-width:120px; text-align:center; color:#e9d9b6; }
+  .ctl { display:flex; gap:4px; margin-left:auto; align-items:center; flex-wrap:wrap; justify-content:flex-end; max-height:60px; overflow:hidden; }
+  @media (max-width:1150px) { button, select { padding:3px 5px; font-size:11px; } #pick { max-width:150px; } .team { min-width:70px; } .score { font-size:24px; min-width:40px; } #clock { min-width:90px; font-size:15px; } }
+  button, select { font-family:inherit; font-variant:small-caps; letter-spacing:.05em; background:var(--paper); color:var(--ink);
+                   border:1px solid var(--edge); padding:5px 9px; cursor:pointer; font-size:13px; }
+  button.on { background:var(--accent); color:#f7ecd5; border-color:#5a2a1c; }
+  button:hover { filter:brightness(1.06); }
+  #feed { position:fixed; right:12px; top:76px; width:300px; max-height:calc(100% - 150px); overflow:hidden; z-index:2;
+          background:var(--paper); color:var(--ink); border:2px solid var(--edge); box-shadow:0 3px 12px #000a; }
+  #feed h3 { margin:0; padding:6px 10px; font-variant:small-caps; letter-spacing:.08em; font-size:14px; background:var(--wood2); color:var(--paper); }
+  #feed ol { list-style:none; margin:0; padding:6px 10px; font-size:13px; line-height:1.35; }
+  #feed li { padding:2px 0; border-bottom:1px dotted #a08a66; }
+  #feed li .tm { display:inline-block; width:8px; height:8px; margin-right:6px; vertical-align:middle; }
+  #bar { position:fixed; left:12px; right:324px; bottom:12px; display:flex; gap:10px; align-items:center; z-index:2; }
+  #seek { flex:1; accent-color:var(--accent); }
+  #note { position:fixed; left:12px; bottom:46px; font-size:12px; color:#b9a785; z-index:2; max-width:420px; line-height:1.4; }
+  #box { position:fixed; inset:90px 330px 60px 20px; background:var(--paper); color:var(--ink); border:2px solid var(--edge);
+         display:none; overflow:auto; z-index:3; padding:10px 14px; box-shadow:0 4px 20px #000c; }
+  #box table { border-collapse:collapse; width:100%; font-size:13px; margin-bottom:14px; }
+  #box th, #box td { padding:3px 6px; text-align:right; border-bottom:1px dotted #a08a66; }
+  #box th:first-child, #box td:first-child { text-align:left; }
+  #box caption { text-align:left; font-variant:small-caps; letter-spacing:.08em; font-size:16px; padding:4px 0; }
+  #mk { display:none; }
+  #builder { position:fixed; inset:76px 330px 56px 20px; background:var(--paper); color:var(--ink); border:2px solid var(--edge);
+             display:none; overflow:auto; z-index:4; padding:10px 14px; box-shadow:0 4px 20px #000c; }
+  #builder h2 { margin:0 0 4px; font-variant:small-caps; letter-spacing:.08em; font-size:20px; }
+  #builder .sub { font-size:12px; margin:0 0 10px; color:#6b5438; }
+  #builder .cols { display:flex; gap:18px; }
+  #builder .col { flex:1; min-width:0; }
+  #builder .col h4 { margin:0 0 6px; font-variant:small-caps; letter-spacing:.06em; display:flex; align-items:center; gap:8px; }
+  #builder table { border-collapse:collapse; width:100%; font-size:13px; }
+  #builder th, #builder td { padding:3px 5px; border-bottom:1px dotted #a08a66; text-align:left; }
+  #builder td.n { text-align:right; }
+  #builder tr.off td { color:#9a8566; text-decoration:line-through; }
+  #builder tr.off td.keep { text-decoration:none; }
+  #builder .row { display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap; position:sticky; bottom:-10px; background:var(--paper); padding:8px 0; border-top:1px solid var(--edge); }
+  #builder input[type=text] { font-family:inherit; width:110px; padding:4px; border:1px solid var(--edge); background:#f4ecd9; }
+  #bstatus { font-size:13px; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="team"><div class="chip" id="c1"></div><span class="abbr" id="a1">AWAY</span></div>
+  <div class="score" id="s1">0</div>
+  <div id="clock">1st 12:00</div>
+  <div class="score" id="s0">0</div>
+  <div class="team"><span class="abbr" id="a0">HOME</span><div class="chip" id="c0"></div></div>
+  <div class="ctl">
+    <button id="mk" title="Pick any two teams and sit players out">New game</button>
+    <select id="pick" title="Simulated game"></select>
+    <button id="play">Pause</button>
+    <button data-s="0.5">½×</button><button data-s="1">1×</button><button data-s="2" class="on">2×</button>
+    <button data-s="4">4×</button><button data-s="8">8×</button><button data-s="16">16×</button>
+    <button id="names" class="on">Names</button>
+    <button id="boxbtn">Box score</button>
+  </div>
+</div>
+<div id="note"></div>
+<div id="feed"><h3>Play by play</h3><ol id="pbp"></ol></div>
+<div id="bar"><button id="restart">Restart</button><input id="seek" type="range" min="0" max="1000" value="0"><span id="qmark"></span></div>
+<div id="box"></div>
+<div id="builder">
+  <h2>New simulated game</h2>
+  <p class="sub" id="bsub">Pick any two teams. Untick "Plays" to sit a player out as if injured; his minutes and shots go to teammates.
+  Tick "Starts" to choose starters (any empty slots are filled by the biggest-minutes players).</p>
+  <div class="cols">
+    <div class="col"><h4>Away <select id="baway"></select></h4><div id="taway"></div></div>
+    <div class="col"><h4>Home <select id="bhome"></select></h4><div id="thome"></div></div>
+  </div>
+  <div class="row">
+    <button id="bswap">Swap home/away</button>
+    <label>Seed (optional) <input type="text" id="bseed" placeholder="random"></label>
+    <button id="bgo" class="on">Simulate</button>
+    <button id="bclose">Close</button>
+    <span id="bstatus"></span>
+  </div>
+</div>
+<canvas id="cv"></canvas>
+<script>window.SIM_WEB = true;</script>
+<script src="viewer.js"></script>
+<script src="builder.js"></script>
+</body>
+</html>

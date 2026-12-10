@@ -265,6 +265,9 @@ def build(source=SOURCE, output=ROOT / '_site', published_date=None):
     output.mkdir(parents=True, exist_ok=True)
     for name in ASSETS:
         shutil.copyfile(source / name, output / name)
+    # Game sim (owner request 2026-12-10): static court viewer + in-browser engine, exported by reports/game-sim/web_export.py
+    require((ROOT / 'game-sim' / 'EXPORT.json').exists(), 'Game sim export missing')
+    shutil.copytree(ROOT / 'game-sim', output / 'game-sim')
     vendor_files = ['vendor/manifest.json', 'vendor/fonts/manifest.json', 'vendor/fonts/fonts.css']
     for folder in ('vendor', 'vendor/fonts'):
         for item in read(source / folder / 'manifest.json'):
