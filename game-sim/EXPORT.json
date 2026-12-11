@@ -1,5 +1,5 @@
 {
- "through": "2026-12-08",
+ "through": "2026-12-10",
  "engineLock": "05ec01825fd6fd7c8d893d2543615105fc0c602a94ba6562ad2868fbfadb7250",
  "players": 492,
  "files": {
@@ -8,7 +8,7 @@
   "games/2026-12-08-401937079-s7.json": "8f2d9396bae544f2012cfeb202f677de7800f39cb36ecc7fd93f5a7f7176b480",
   "games/index.json": "60b5613b73d5a21f57fab9b2232490cc7adc45595297444b499f86d74fd1629f",
   "index.html": "9490dd8b9d663586ee448c50c8a2253cbe3c7126f74a1c8012132140af8a7c10",
-  "teams.json": "f73b1675e9b1e411a5eba5934eff9202673022ba60da80b770bd5a271927cb56",
+  "teams.json": "90c45c83df301391983b4642544e8285b354ddc86dd3d26de782b272c21a3f48",
   "viewer.js": "8ddcad9f47d2fb6f523398b9bc7821941b37b5abfb747ec6bedde56343c9d260"
  }
 }
